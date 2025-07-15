@@ -1,0 +1,15 @@
+# IDE files
+.idea/
+
+# Node
+node_modules/
+
+# typescript compilation
+build/
+
+# testing
+coverage/
+junit.xml
+
+# env
+.env

@@ -1,0 +1,19 @@
+meta {
+  name: Invalidate session
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{base_url}}/auth
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_bearer}}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,29 @@
+meta {
+  name: Create
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{base_url}}/todos
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "task": "{{todo_name}}"
+  }
+}
+
+vars:pre-request {
+  todo_name: New Task
+}
+
+assert {
+  res.status: eq 201
+}

@@ -1,0 +1,214 @@
+openapi: 3.0.3
+info:
+  title: node-krm
+  description: Extensible declarative API using KRM
+  version: 1.0.0
+servers:
+  - url: 'http://localhost:3001'
+tags:
+  - name: Authentication
+    description: API authentication handling
+  - name: Example
+    description: Examples
+components:
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+  responses:
+    GenericError:
+      description: "Error"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id:
+                description: "Associated request id"
+                type: string
+              apiVersion:
+                description: "API version"
+                type: number
+                example: 1
+              error:
+                description: "Error information"
+                type: object
+                properties:
+                  code:
+                    description: "HTTP error code"
+                  message:
+                    description: "Error summary"
+                    type: string
+                  errors:
+                    description: "Error stacktrace and details"
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          description: "Error summary"
+                          type: string
+                        reason:
+                          description: "Error detailed information"
+                          type: string
+paths:
+  # Authentication
+  /auth:
+    post:
+      description: "Authenticate"
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        "200":
+          description: "Successful authentication"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    description: "Associated request id"
+                    type: string
+                  apiVersion:
+                    description: "API version"
+                    type: number
+                    example: 1
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        description: "Authenticated user"
+                        type: object
+                        properties:
+                          username:
+                            type: string
+                      token:
+                        description: "JWT for authentication"
+                        type: string
+        "401":
+          description: "Authentication failed"
+    delete:
+      description: Invalidate current session
+      tags:
+        - Authentication
+      responses:
+        "200":
+          description: "Session invalidated"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    description: "Associated request id"
+                    type: string
+                  apiVersion:
+                    description: "API version"
+                    type: number
+                    example: 1
+                  data:
+                    type: object
+                    properties:
+                      msg:
+                        type: string
+
+  # Paths for testing
+  /hello-world:
+    get:
+      description: "Test endpoint"
+      tags:
+        - Example
+      security:
+        - jwtAuth: []
+          apiKeyAuth: []
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    description: "Associated request id"
+                    type: string
+                  apiVersion:
+                    description: "API version"
+                    type: number
+                    example: 1
+                  data:
+                    type: object
+                    properties:
+                      msg:
+                        type: string
+        "401":
+          $ref: "#/components/responses/GenericError"
+  /hello-world/error:
+    get:
+      description: "Test endpoint for error"
+      tags:
+        - Example
+      security:
+        - jwtAuth: []
+          apiKeyAuth: []
+      responses:
+        "400":
+          $ref: "#/components/responses/GenericError"
+        "401":
+          $ref: "#/components/responses/GenericError"
+  /hello-world/echo:
+    get:
+      description: "Test endpoint that replies with request body"
+      tags:
+        - Example
+      security:
+        - jwtAuth: []
+          apiKeyAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - msg
+              properties:
+                msg:
+                  type: string
+      responses:
+        "200":
+          description: "Echo reply"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    description: "Associated request id"
+                    type: string
+                  apiVersion:
+                    description: "API version"
+                    type: number
+                    example: 1
+                  data:
+                    type: string
+        "401":
+          $ref: "#/components/responses/GenericError"
