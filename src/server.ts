@@ -11,6 +11,8 @@ import { getCustomMetrics } from "./observability/metrics.js";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 import { env } from "./env.js";
 import { generateID, IDType } from "./core/unique-id.js";
+import { setupAPIRoutes } from "./routes.js";
+import type { ResourceService } from "./service/resource-service.js";
 
 const logger = createLogger("main");
 
@@ -64,13 +66,7 @@ async function setupPlugins(server: FastifyInstance) {
   }
 }
 
-async function setupRoutes(server: FastifyInstance) {
-  // api health
-  const statusRoute = await import("./observability/status-route.js");
-  server.register(statusRoute.default);
-}
-
-export default async function startServer() {
+export default async function startServer(resourceService: ResourceService) {
   // setup fastify
   const server = fastify({
     logger: {
@@ -86,7 +82,11 @@ export default async function startServer() {
   await setupPlugins(server);
 
   // load routes
-  await setupRoutes(server);
+  // api health
+  const statusRoute = await import("./observability/status-route.js");
+  server.register(statusRoute.default);
+
+  setupAPIRoutes(server, resourceService);
 
   // start server
   try {
