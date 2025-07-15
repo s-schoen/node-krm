@@ -3,10 +3,6 @@ import { customAlphabet } from "nanoid/non-secure";
 
 export enum IDType {
   CORRELATION_ID = "cid",
-  USER = "usr",
-  GROUP = "grp",
-  ROLE = "rol",
-  API_KEY = "api",
 }
 
 const UID_ALPHABET = customAlphabet("0123456789abcdefghijklmnopqrstuvwxyz", 16);

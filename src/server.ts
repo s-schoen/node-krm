@@ -1,41 +1,20 @@
 import { fastify, type FastifyInstance } from "fastify";
 import fastifyCors from "@fastify/cors";
 import fastifyHelmet from "@fastify/helmet";
-import fastifyCaching from "@fastify/caching";
 import fastifyMetrics from "fastify-metrics";
-import fastifySecureSession from "@fastify/secure-session";
 import fastifyApiReplies from "./core/plugins/api-reply.js";
 import fastifyCustomMetrics from "./core/plugins/custom-metrics.js";
 import fastifyErrorHandlers from "./core/plugins/error-handlers.js";
 import fastifyGracefulShutdown from "./core/plugins/graceful-shutdown.js";
-import fastifyServices from "./core/plugins/services.js";
-import fastifyGenericCrud, {
-  type GenericCrudOptions,
-} from "./core/plugins/generic-crud/plugin.js";
 import { createLogger } from "./observability/logging.js";
 import { getCustomMetrics } from "./observability/metrics.js";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
-import { DEFAULT_AUTH_STRATEGIES, setupAuthentication } from "./auth/auth.js";
-import { TodoCrudRoutes } from "./example/crud-todo.js";
-import { UserCrudRoutes } from "./auth/routes/users-route.js";
-import { GroupCrudRoutes } from "./auth/routes/groups-route.js";
 import { env } from "./env.js";
 import { generateID, IDType } from "./core/unique-id.js";
-import { RoleCrudRoutes } from "./auth/routes/roles-route.js";
-import { PermissionAction } from "./auth/types.js";
-import type { IAMService } from "./auth/service/iam-service.js";
-import type { APIKeyService } from "./auth/service/api-key-service.js";
 
 const logger = createLogger("main");
 
-export interface ServerOptions {
-  services: {
-    iamService: IAMService;
-    apiKeyService: APIKeyService;
-  };
-}
-
-async function setupPlugins(server: FastifyInstance, options: ServerOptions) {
+async function setupPlugins(server: FastifyInstance) {
   // setup plugins and listen for connections
   server.register(fastifyGracefulShutdown);
   server.after(() => {
@@ -57,28 +36,10 @@ async function setupPlugins(server: FastifyInstance, options: ServerOptions) {
   // setup handlers
   server.register(fastifyErrorHandlers);
 
-  // caching
-  server.register(fastifyCaching, {
-    // Cache-Control: no-store
-    privacy: "no-store",
-  });
-
   // security headers
   server.register(fastifyHelmet, {
     xFrameOptions: {
       action: "deny",
-    },
-  });
-
-  // cookie auth
-  server.register(fastifySecureSession, {
-    sessionName: "session",
-    key: Buffer.from(env.APP_SESSION_SECRET, "hex"),
-    expiry: env.APP_SESSION_EXPIRATION,
-    cookie: {
-      path: "/",
-      httpOnly: true,
-      secure: "auto",
     },
   });
 
@@ -101,66 +62,15 @@ async function setupPlugins(server: FastifyInstance, options: ServerOptions) {
       metrics: getCustomMetrics(),
     });
   }
-
-  // register services
-  await server.register(fastifyServices, {
-    iamService: options.services.iamService,
-  });
-
-  // authN and authZ
-  setupAuthentication(
-    server,
-    options.services.iamService,
-    options.services.apiKeyService
-  );
-
-  // generic crud registration
-  const opt: GenericCrudOptions = {
-    defaultRouteAuthentication: {
-      create: {
-        verb: PermissionAction.WRITE,
-        modules: DEFAULT_AUTH_STRATEGIES,
-      },
-      list: {
-        verb: PermissionAction.READ,
-        modules: DEFAULT_AUTH_STRATEGIES,
-      },
-      update: {
-        verb: PermissionAction.WRITE,
-        modules: DEFAULT_AUTH_STRATEGIES,
-      },
-      delete: {
-        verb: PermissionAction.WRITE,
-        modules: DEFAULT_AUTH_STRATEGIES,
-      },
-    },
-  };
-  await server.register(fastifyGenericCrud, opt);
 }
 
 async function setupRoutes(server: FastifyInstance) {
-  // authentication endpoints
-  const authRoute = await import("./auth/routes/auth-route.js");
-  server.register(authRoute.default);
-
   // api health
   const statusRoute = await import("./observability/status-route.js");
   server.register(statusRoute.default);
-
-  // IAM
-  server.registerCRUD("users", UserCrudRoutes);
-  server.registerCRUD("groups", GroupCrudRoutes);
-  server.registerCRUD("roles", RoleCrudRoutes);
-
-  // TODO: remove todo example
-  server.registerCRUD("todos", TodoCrudRoutes);
-
-  // TODO: remove hello world example
-  const helloRoute = await import("./example/hello-world-route.js");
-  server.register(helloRoute.default);
 }
 
-export default async function startServer(options: ServerOptions) {
+export default async function startServer() {
   // setup fastify
   const server = fastify({
     logger: {
@@ -173,7 +83,7 @@ export default async function startServer(options: ServerOptions) {
   }).withTypeProvider<JsonSchemaToTsProvider>();
 
   // setup plugins
-  await setupPlugins(server, options);
+  await setupPlugins(server);
 
   // load routes
   await setupRoutes(server);

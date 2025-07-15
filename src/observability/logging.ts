@@ -19,13 +19,6 @@ function annotateLoggerWithRequest(logger: Logger, req: FastifyRequest) {
     reqId: req.id,
   };
 
-  if (Object.prototype.hasOwnProperty.call(req, "user")) {
-    data.user = {
-      id: req.user.id,
-      username: req.user.username,
-    };
-  }
-
   logger.setBindings(data);
 }
 

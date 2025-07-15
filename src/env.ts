@@ -10,11 +10,6 @@ const envSchema = z.object({
   APP_PORT: z.coerce.number().min(1024).max(65535).optional().default(3001),
   APP_CORS_ORIGIN: z.string().optional().default("*"),
 
-  // JWT auth
-  APP_JWT_SECRET: z.string(),
-  APP_JWT_ALGORITHM: z.union([z.literal("RS256")]),
-  APP_JWT_EXPIRATION: z.string().regex(/^[0-9]+([mhdwMy])$/),
-
   // settings for exposing prometheus metrics
   APP_METRICS_ENABLED: z.coerce.boolean().optional().default(false),
   APP_METRICS_URL: z
@@ -22,14 +17,6 @@ const envSchema = z.object({
     .regex(/^\/.+$/)
     .optional()
     .default("/metrics"),
-
-  // Session authentication
-  APP_SESSION_SECRET: z.string(),
-  APP_SESSION_EXPIRATION: z.coerce
-    .number()
-    .min(1)
-    .max(365 * 24 * 60 * 60)
-    .default(60 * 60 * 24 * 7),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
