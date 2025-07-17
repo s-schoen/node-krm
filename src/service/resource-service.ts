@@ -9,6 +9,7 @@ import {
 } from "../model/resource.js";
 import type { InternalController } from "../model/controller.js";
 import { NotFoundError } from "../repository/errors.js";
+import type { ResourceDefinition } from "../model/resource-definition.js";
 
 export interface CreateOrUpdateResourceOptions {
   type: ResourceTypeIdentifier;
@@ -26,29 +27,25 @@ export class ResourceService {
   logger: Logger;
   resourceRepository: ResourceRepository;
 
+  internalResourceDefinitions: Map<ResourceTypeIdentifier, ResourceDefinition>;
   internalResourceTypes: Map<ResourceTypeIdentifier, InternalController>;
 
   constructor(opts: ResourceServiceOptions) {
     this.logger = opts.logger;
     this.resourceRepository = opts.resourceRepository;
 
+    this.internalResourceDefinitions = new Map();
     this.internalResourceTypes = new Map();
   }
 
   public registerInternalResourceType(
-    version: string,
-    kind: string,
+    definition: ResourceDefinition,
     controller: InternalController
   ) {
-    const type: ResourceTypeIdentifier = {
-      component: "core",
-      version: version,
-      kind: kind,
-    };
-
-    this.internalResourceTypes.set(type, controller);
+    this.internalResourceTypes.set(definition.type, controller);
+    this.internalResourceDefinitions.set(definition.type, definition);
     this.logger.info(
-      `registered internal resource type ${stringifyResourceType(type)} with controller ${controller.name}`
+      `registered internal resource type ${stringifyResourceType(definition.type)} with controller ${controller.name}`
     );
   }
 
@@ -96,6 +93,16 @@ export class ResourceService {
       }
       return false;
     }
+  }
+
+  public async getResourceDefinition(
+    type: ResourceTypeIdentifier
+  ): Promise<ResourceDefinition> {
+    const definition = this.internalResourceDefinitions.get(type);
+    if (definition) {
+      return Promise.resolve(definition);
+    }
+    throw new Error(`unknown resource type ${stringifyResourceType(type)}`);
   }
 
   private isInternalResourceType(type: ResourceTypeIdentifier): boolean {

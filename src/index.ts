@@ -2,7 +2,10 @@ import { parseEnv } from "./env.js";
 import { InMemoryResourceRepository } from "./repository/memory-resource-repository.js";
 import { createLogger } from "./observability/logging.js";
 import { ResourceService } from "./service/resource-service.js";
-import { NamespaceController } from "./controller/namespace.js";
+import {
+  NamespaceController,
+  NamespaceResourceDefinition,
+} from "./controller/namespace.js";
 
 async function main() {
   parseEnv();
@@ -18,8 +21,7 @@ async function main() {
     createLogger("controller/namespace")
   );
   resourceService.registerInternalResourceType(
-    "v1",
-    "namespace",
+    NamespaceResourceDefinition,
     namespaceController
   );
 

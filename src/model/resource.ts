@@ -1,3 +1,6 @@
+import z from "zod/v4";
+import { nameSchema } from "./schema.js";
+
 export interface ResourceTypeIdentifier {
   component: string;
   version: string;
@@ -49,3 +52,16 @@ export function stringifyResourceType(t: ResourceTypeIdentifier): string {
 export function stringifyResource(r: Resource): string {
   return `${r.type.component}/${r.type.version}/${r.type.kind}/${r.metadata.namespace}/${r.metadata.name}`;
 }
+
+export const kubernetesResourceSchema = z.strictObject({
+  apiVersion: z.string().regex(/^[a-z0-9-.]+\/v[0-9]+$/),
+  kind: nameSchema,
+  metadata: z.strictObject({
+    name: nameSchema,
+    namespace: nameSchema,
+  }),
+  spec: z.object(),
+  status: z.object({
+    state: z.enum(ResourceState),
+  }),
+});
