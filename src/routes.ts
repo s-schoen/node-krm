@@ -65,7 +65,7 @@ export function setupAPIRoutes(
         request.params.namespace
       );
 
-      reply.sendArray(StatusCodes.OK, resources);
+      reply.sendArray(StatusCodes.OK, resources.map(kubernetesFormat));
     }
   );
 
@@ -147,6 +147,7 @@ export function setupAPIRoutes(
       } catch (error) {
         if (error instanceof ZodError) {
           reply.sendError(StatusCodes.BAD_REQUEST, error.message, error);
+          return;
         }
       }
 
@@ -158,7 +159,7 @@ export function setupAPIRoutes(
         },
         namespace: request.params.namespace,
         name: request.params.name,
-        spec: request.body,
+        spec: request.body.spec,
       });
 
       reply.sendObject(StatusCodes.CREATED, kubernetesFormat(created));
