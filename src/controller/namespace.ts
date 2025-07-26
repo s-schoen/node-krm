@@ -1,15 +1,14 @@
-import type { InternalController } from "../model/controller.js";
+import { InternalController } from "../model/controller.js";
 import type { Logger } from "pino";
 import { ResourceState, type ResourceStatus } from "../model/resource.js";
 import type { ResourceDefinition } from "../model/resource-definition.js";
 import z from "zod/v4";
 
-export class NamespaceController implements InternalController {
+export class NamespaceController extends InternalController {
   logger: Logger;
-  name: string;
 
   constructor(logger: Logger) {
-    this.name = "namespace";
+    super("namespace");
     this.logger = logger;
   }
 

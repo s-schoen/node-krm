@@ -27,7 +27,9 @@ export class InMemoryResourceRepository implements ResourceRepository {
   ): Promise<Resource> {
     const resource = this.resources.find(
       (r) =>
-        r.type === type &&
+        r.type.component === type.component &&
+        r.type.version === type.version &&
+        r.type.kind === type.kind &&
         r.metadata.namespace === namespace &&
         r.metadata.name === name
     );
@@ -47,8 +49,13 @@ export class InMemoryResourceRepository implements ResourceRepository {
     type: ResourceTypeIdentifier,
     namespace: string
   ): Promise<Resource[]> {
+    console.log(this.resources);
     return this.resources.filter(
-      (r) => r.type === type && r.metadata.namespace === namespace
+      (r) =>
+        r.type.component === type.component &&
+        r.type.version === type.version &&
+        r.type.kind === type.kind &&
+        r.metadata.namespace === namespace
     );
   }
 
@@ -59,7 +66,9 @@ export class InMemoryResourceRepository implements ResourceRepository {
   ): Promise<void> {
     const index = this.resources.findIndex(
       (r) =>
-        r.type === type &&
+        r.type.component === type.component &&
+        r.type.version === type.version &&
+        r.type.kind === type.kind &&
         r.metadata.namespace === namespace &&
         r.metadata.name === name
     );

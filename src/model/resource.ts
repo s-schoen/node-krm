@@ -60,8 +60,10 @@ export const kubernetesResourceSchema = z.strictObject({
     name: nameSchema,
     namespace: nameSchema,
   }),
-  spec: z.object(),
-  status: z.object({
-    state: z.enum(ResourceState),
-  }),
+  spec: z.record(z.string(), z.any()),
+  status: z
+    .object({
+      state: z.enum(ResourceState),
+    })
+    .optional(),
 });

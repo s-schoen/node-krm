@@ -7,7 +7,7 @@ import {
   stringifyResource,
   stringifyResourceType,
 } from "../model/resource.js";
-import type { InternalController } from "../model/controller.js";
+import { InternalController } from "../model/controller.js";
 import { NotFoundError } from "../repository/errors.js";
 import type { ResourceDefinition } from "../model/resource-definition.js";
 
@@ -98,21 +98,52 @@ export class ResourceService {
   public async getResourceDefinition(
     type: ResourceTypeIdentifier
   ): Promise<ResourceDefinition> {
-    const definition = this.internalResourceDefinitions.get(type);
-    if (definition) {
-      return Promise.resolve(definition);
+    // TODO: better use of map
+    for (const tr of this.internalResourceTypes.keys()) {
+      if (
+        tr.component === type.component &&
+        tr.version === type.version &&
+        tr.kind === type.kind
+      ) {
+        return Promise.resolve(this.internalResourceDefinitions.get(tr)!);
+      }
     }
     throw new Error(`unknown resource type ${stringifyResourceType(type)}`);
   }
 
   private isInternalResourceType(type: ResourceTypeIdentifier): boolean {
-    return this.internalResourceTypes.has(type);
+    // TODO: better use of map
+    for (const tr of this.internalResourceTypes.keys()) {
+      if (
+        tr.component === type.component &&
+        tr.version === type.version &&
+        tr.kind === type.kind
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private getInternalController(
+    type: ResourceTypeIdentifier
+  ): InternalController | undefined {
+    for (const tr of this.internalResourceTypes.keys()) {
+      if (
+        tr.component === type.component &&
+        tr.version === type.version &&
+        tr.kind === type.kind
+      ) {
+        return this.internalResourceTypes.get(tr)!;
+      }
+    }
+    return undefined;
   }
 
   public async createOrUpdateResource(
     opts: CreateOrUpdateResourceOptions
   ): Promise<Resource> {
-    const r: Resource = {
+    let r: Resource = {
       type: opts.type,
       metadata: {
         name: opts.name,
@@ -124,12 +155,9 @@ export class ResourceService {
       },
     };
 
-    await this.resourceRepository.store(r);
-    this.logger.info(`created resource ${stringifyResource(r)}`);
-
     // trigger internal controller if it's an internal resource
     if (this.isInternalResourceType(opts.type)) {
-      const controller = this.internalResourceTypes.get(opts.type);
+      const controller = this.getInternalController(opts.type);
       if (controller) {
         this.logger.debug(
           `calling controller for resource ${stringifyResource(r)}: ${controller.name}`
@@ -140,12 +168,17 @@ export class ResourceService {
         this.logger.debug(
           `controller for resource ${stringifyResource(r)} finished: new state is ${r.status.state}`
         );
+
+        r = await controller.beforeStore(r);
       } else {
         this.logger.warn(
           `no controller found for internal resource type ${stringifyResourceType(opts.type)}`
         );
       }
     }
+
+    await this.resourceRepository.store(r);
+    this.logger.info(`created resource ${stringifyResource(r)}`);
 
     return Promise.resolve(r);
   }
@@ -155,6 +188,21 @@ export class ResourceService {
     namespace: string
   ): Promise<Resource[]> {
     try {
+      // check for internal resources and handle lifecycle hook
+      const controller = this.getInternalController(type);
+      if (controller) {
+        const rawResources = await this.resourceRepository.list(
+          type,
+          namespace
+        );
+
+        const processed: Resource[] = [];
+        for (const r of rawResources) {
+          processed.push(await controller.beforeReturn(r));
+        }
+        return processed;
+      }
+
       return await this.resourceRepository.list(type, namespace);
     } catch (error) {
       this.logger.error(
@@ -172,6 +220,17 @@ export class ResourceService {
     name: string
   ): Promise<Resource> {
     try {
+      // check for internal resources and handle lifecycle hook
+      const controller = this.getInternalController(type);
+      if (controller) {
+        const rawResource = await this.resourceRepository.get(
+          type,
+          namespace,
+          name
+        );
+        return await controller.beforeReturn(rawResource);
+      }
+
       return await this.resourceRepository.get(type, namespace, name);
     } catch (error) {
       if (!(error instanceof NotFoundError)) {
@@ -191,6 +250,17 @@ export class ResourceService {
     name: string
   ): Promise<void> {
     try {
+      // check for internal resources and handle lifecycle hook
+      const controller = this.getInternalController(type);
+      if (controller) {
+        const rawResource = await this.resourceRepository.get(
+          type,
+          namespace,
+          name
+        );
+        await controller.beforeDelete(rawResource);
+      }
+
       await this.resourceRepository.delete(type, namespace, name);
     } catch (error) {
       if (!(error instanceof NotFoundError)) {

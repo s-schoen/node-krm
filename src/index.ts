@@ -6,6 +6,12 @@ import {
   NamespaceController,
   NamespaceResourceDefinition,
 } from "./controller/namespace.js";
+import {
+  SecretController,
+  SecretDefinition,
+  SecretStorage,
+} from "./controller/secret.js";
+import { FilesystemSecretRepository } from "./repository/secret-repository.js";
 
 async function main() {
   parseEnv();
@@ -23,6 +29,21 @@ async function main() {
   resourceService.registerInternalResourceType(
     NamespaceResourceDefinition,
     namespaceController
+  );
+
+  const secretController = new SecretController(
+    createLogger("controller/secret")
+  );
+  secretController.registerSecretRepository(
+    SecretStorage.LOCAL,
+    new FilesystemSecretRepository({
+      logger: createLogger("secret-storage/local"),
+      secretBasePath: "./secrets",
+    })
+  );
+  resourceService.registerInternalResourceType(
+    SecretDefinition,
+    secretController
   );
 
   // start server
