@@ -1,0 +1,15 @@
+meta {
+  name: Delete
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{basePath}}/api/core/v1/namespace/global/:name
+  body: none
+  auth: inherit
+}
+
+params:path {
+  name: test
+}

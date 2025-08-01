@@ -10,6 +10,8 @@ import {
 import { InternalController } from "../model/controller.js";
 import { NotFoundError } from "../repository/errors.js";
 import type { ResourceDefinition } from "../model/resource-definition.js";
+import { SimpleIntervalJob, Task, ToadScheduler } from "toad-scheduler";
+import { NamespaceResourceDefinition } from "../controller/namespace.js";
 
 export interface CreateOrUpdateResourceOptions {
   type: ResourceTypeIdentifier;
@@ -26,6 +28,7 @@ export interface ResourceServiceOptions {
 export class ResourceService {
   logger: Logger;
   resourceRepository: ResourceRepository;
+  controllerScheduler: ToadScheduler;
 
   internalResourceDefinitions: Map<ResourceTypeIdentifier, ResourceDefinition>;
   internalResourceTypes: Map<ResourceTypeIdentifier, InternalController>;
@@ -36,6 +39,7 @@ export class ResourceService {
 
     this.internalResourceDefinitions = new Map();
     this.internalResourceTypes = new Map();
+    this.controllerScheduler = new ToadScheduler();
   }
 
   public registerInternalResourceType(
@@ -46,6 +50,68 @@ export class ResourceService {
     this.internalResourceDefinitions.set(definition.type, definition);
     this.logger.info(
       `registered internal resource type ${stringifyResourceType(definition.type)} with controller ${controller.name}`
+    );
+
+    // start a new controller tick task
+    const task = new Task(controller.name, async () => {
+      this.logger.debug(`running controller tick for ${controller.name}`);
+
+      let resources: Resource[] = [];
+      // loop over all resources of the registered type and call the controller tick for it
+      if (!definition.namespaced) {
+        // easy case: namespace will always be "global", no need to iterate namespaces
+        resources = await this.resourceRepository.list(
+          definition.type,
+          "global"
+        );
+      } else {
+        // iterate over all namespaces to get resources
+        const namespaces = await this.resourceRepository.list(
+          NamespaceResourceDefinition.type,
+          "global"
+        );
+        for (const ns of namespaces) {
+          resources = resources.concat(
+            await this.resourceRepository.list(
+              definition.type,
+              ns.metadata.name
+            )
+          );
+        }
+
+        // remember to add resources in global namespace
+        resources = resources.concat(
+          await this.resourceRepository.list(definition.type, "global")
+        );
+      }
+
+      this.logger.debug(
+        `${resources.length} resources to handle for controller ${controller.name}`
+      );
+
+      for (const r of resources) {
+        const newStatus = await controller.tick(r);
+        const updatedResource = r;
+        updatedResource.status = newStatus;
+        await this.resourceRepository.store(updatedResource);
+      }
+    });
+
+    const intervalSec = 10;
+    this.controllerScheduler.addSimpleIntervalJob(
+      new SimpleIntervalJob(
+        {
+          seconds: intervalSec,
+        },
+        task,
+        {
+          id: controller.name,
+          preventOverrun: true,
+        }
+      )
+    );
+    this.logger.debug(
+      `scheduled controller tick for ${controller.name} every ${intervalSec} seconds`
     );
   }
 
@@ -125,25 +191,10 @@ export class ResourceService {
     return false;
   }
 
-  private getInternalController(
-    type: ResourceTypeIdentifier
-  ): InternalController | undefined {
-    for (const tr of this.internalResourceTypes.keys()) {
-      if (
-        tr.component === type.component &&
-        tr.version === type.version &&
-        tr.kind === type.kind
-      ) {
-        return this.internalResourceTypes.get(tr)!;
-      }
-    }
-    return undefined;
-  }
-
   public async createOrUpdateResource(
     opts: CreateOrUpdateResourceOptions
   ): Promise<Resource> {
-    let r: Resource = {
+    const r: Resource = {
       type: opts.type,
       metadata: {
         name: opts.name,
@@ -152,30 +203,9 @@ export class ResourceService {
       spec: opts.spec,
       status: {
         state: ResourceState.PENDING,
+        updatedAt: new Date(),
       },
     };
-
-    // trigger internal controller if it's an internal resource
-    if (this.isInternalResourceType(opts.type)) {
-      const controller = this.getInternalController(opts.type);
-      if (controller) {
-        this.logger.debug(
-          `calling controller for resource ${stringifyResource(r)}: ${controller.name}`
-        );
-
-        r.status = await controller.handlePut(r);
-
-        this.logger.debug(
-          `controller for resource ${stringifyResource(r)} finished: new state is ${r.status.state}`
-        );
-
-        r = await controller.beforeStore(r);
-      } else {
-        this.logger.warn(
-          `no controller found for internal resource type ${stringifyResourceType(opts.type)}`
-        );
-      }
-    }
 
     await this.resourceRepository.store(r);
     this.logger.info(`created resource ${stringifyResource(r)}`);
@@ -188,21 +218,6 @@ export class ResourceService {
     namespace: string
   ): Promise<Resource[]> {
     try {
-      // check for internal resources and handle lifecycle hook
-      const controller = this.getInternalController(type);
-      if (controller) {
-        const rawResources = await this.resourceRepository.list(
-          type,
-          namespace
-        );
-
-        const processed: Resource[] = [];
-        for (const r of rawResources) {
-          processed.push(await controller.beforeReturn(r));
-        }
-        return processed;
-      }
-
       return await this.resourceRepository.list(type, namespace);
     } catch (error) {
       this.logger.error(
@@ -220,17 +235,6 @@ export class ResourceService {
     name: string
   ): Promise<Resource> {
     try {
-      // check for internal resources and handle lifecycle hook
-      const controller = this.getInternalController(type);
-      if (controller) {
-        const rawResource = await this.resourceRepository.get(
-          type,
-          namespace,
-          name
-        );
-        return await controller.beforeReturn(rawResource);
-      }
-
       return await this.resourceRepository.get(type, namespace, name);
     } catch (error) {
       if (!(error instanceof NotFoundError)) {
@@ -250,17 +254,6 @@ export class ResourceService {
     name: string
   ): Promise<void> {
     try {
-      // check for internal resources and handle lifecycle hook
-      const controller = this.getInternalController(type);
-      if (controller) {
-        const rawResource = await this.resourceRepository.get(
-          type,
-          namespace,
-          name
-        );
-        await controller.beforeDelete(rawResource);
-      }
-
       await this.resourceRepository.delete(type, namespace, name);
     } catch (error) {
       if (!(error instanceof NotFoundError)) {

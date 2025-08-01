@@ -49,7 +49,6 @@ export class InMemoryResourceRepository implements ResourceRepository {
     type: ResourceTypeIdentifier,
     namespace: string
   ): Promise<Resource[]> {
-    console.log(this.resources);
     return this.resources.filter(
       (r) =>
         r.type.component === type.component &&

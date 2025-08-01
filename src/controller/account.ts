@@ -6,20 +6,22 @@ import { ResourceState, type ResourceStatus } from "../model/resource.js";
 import { nameSchema } from "../model/schema.js";
 
 export class AccountController extends InternalController {
-  logger: Logger;
-
   constructor(logger: Logger) {
-    super("account");
-    this.logger = logger;
+    super("account", logger);
   }
 
-  handleDelete(): Promise<void> {
+  protected checkResourceState(): Promise<ResourceState> {
+    return Promise.resolve(ResourceState.READY);
+  }
+
+  protected deleteResource(): Promise<void> {
     return Promise.resolve();
   }
 
-  handlePut(): Promise<ResourceStatus> {
+  protected ensureResource(): Promise<ResourceStatus> {
     return Promise.resolve({
       state: ResourceState.READY,
+      updatedAt: new Date(),
     });
   }
 }

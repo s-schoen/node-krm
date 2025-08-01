@@ -1,11 +1,12 @@
 import type { Logger } from "pino";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 export interface SecretRepository {
-  storeSecretData(namespace: string, name: string, data: string): Promise<void>;
-  deleteSecretData(namespace: string, name: string): Promise<void>;
-  getSecretData(namespace: string, name: string): Promise<string>;
+  hasIdentifier(identifier: string): Promise<boolean>;
+  getSecretRevision(identifier: string): Promise<string>;
+  getSecretData(identifier: string): Promise<string>;
 }
 
 export interface FilesystemSecretRepositoryOptions {
@@ -22,23 +23,12 @@ export class FilesystemSecretRepository implements SecretRepository {
     this.basePath = opts.secretBasePath;
   }
 
-  deleteSecretData(namespace: string, name: string): Promise<void> {
-    const secretFile = this.getSecretPath(namespace, name);
-    if (fs.existsSync(secretFile)) {
-      fs.rmSync(secretFile, { recursive: false, force: false });
-      this.logger.info(
-        `deleted secret file ${secretFile} for ${namespace}/${name}`
-      );
-    }
-    return Promise.resolve();
-  }
-
-  getSecretData(namespace: string, name: string): Promise<string> {
-    const secretFile = this.getSecretPath(namespace, name);
+  getSecretData(identifier: string): Promise<string> {
+    const secretFile = this.getSecretPath(identifier);
     if (fs.existsSync(secretFile)) {
       const data = fs.readFileSync(secretFile).toString("utf-8");
       this.logger.debug(
-        `read secret data from ${secretFile} for ${namespace}/${name}`
+        `read secret data from ${secretFile} for identifier ${identifier}`
       );
       return Promise.resolve(data);
     }
@@ -46,28 +36,46 @@ export class FilesystemSecretRepository implements SecretRepository {
     return Promise.reject("secret file not found");
   }
 
-  storeSecretData(
-    namespace: string,
-    name: string,
-    data: string
-  ): Promise<void> {
-    const secretFile = this.getSecretPath(namespace, name);
-
-    // check if namespace dir exists
-    const namespaceDir = path.join(this.basePath, namespace);
-    if (!fs.existsSync(namespaceDir)) {
-      fs.mkdirSync(namespaceDir);
-      this.logger.debug(`created namespace directory ${namespaceDir}`);
+  getSecretRevision(identifier: string): Promise<string> {
+    const secretFile = this.getSecretPath(identifier);
+    if (fs.existsSync(secretFile)) {
+      const hash = this.hashFile(secretFile);
+      return Promise.resolve(hash);
     }
-
-    fs.writeFileSync(secretFile, data);
-    this.logger.info(
-      `wrote secret data to ${secretFile} for ${namespace}/${name}`
+    this.logger.error(
+      `cannot get revision of non-existing secret file ${secretFile}`
     );
-    return Promise.resolve();
+    return Promise.reject(`secret with identifier ${identifier} not found`);
   }
 
-  private getSecretPath(namespace: string, name: string): string {
-    return path.join(this.basePath, namespace, name);
+  hasIdentifier(identifier: string): Promise<boolean> {
+    const secretFile = this.getSecretPath(identifier);
+    const fileExists = fs.existsSync(secretFile);
+    if (!fileExists) {
+      this.logger.warn(`secret file ${secretFile} does not exists`);
+    }
+    return Promise.resolve(fileExists);
+  }
+
+  private getSecretPath(identifier: string): string {
+    return path.join(this.basePath, identifier);
+  }
+
+  private hashFile(filePath: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const hash = crypto.createHash("sha256");
+      const stream = fs.createReadStream(filePath);
+
+      stream.on("error", reject);
+
+      stream.on("data", (chunk) => {
+        hash.update(chunk);
+      });
+
+      stream.on("end", () => {
+        const digest = hash.digest("hex");
+        resolve(digest);
+      });
+    });
   }
 }

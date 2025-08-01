@@ -11,7 +11,6 @@ import {
 import type { SecretRepository } from "../repository/secret-repository.js";
 
 export class SecretController extends InternalController {
-  logger: Logger;
   secretRepositories: Map<SecretStorage, SecretRepository>;
   defaultStorage: SecretStorage;
 
@@ -19,67 +18,75 @@ export class SecretController extends InternalController {
     logger: Logger,
     defaultStorage: SecretStorage = SecretStorage.LOCAL
   ) {
-    super("secret");
-    this.logger = logger;
+    super("secret", logger);
     this.secretRepositories = new Map();
     this.defaultStorage = defaultStorage;
   }
 
-  handleDelete(): Promise<void> {
+  protected async checkResourceState(r: Resource): Promise<ResourceState> {
+    // check if resource identifier does exist in an external repository
+    const exists = await this.secretExists(r);
+    if (!exists) {
+      this.logger.info(`no secret exists for resource ${stringifyResource(r)}`);
+      return ResourceState.ERROR;
+    }
+
+    // check for secret revision and compare to the existing revision if set
+    const repo = this.getSecretRepository(r);
+    const identifier = parseResourceSpec<Secret>(r).identifier;
+    const currentRev = await repo.getSecretRevision(identifier);
+
+    if (!r.status || !r.status.revision) {
+      // should not happen, as a ready resource requires a revision
+      this.logger.error(
+        `inconsistent resource state for secret ${stringifyResource(r)}: missing revision in status`
+      );
+      return ResourceState.ERROR;
+    }
+
+    const statusRev = r.status.revision;
+    if (currentRev !== statusRev) {
+      this.logger.info(
+        `secret ${stringifyResource(r)} has changed: ${statusRev} -> ${currentRev}`
+      );
+      return ResourceState.PENDING;
+    }
+
+    return Promise.resolve(ResourceState.READY);
+  }
+
+  protected deleteResource(): Promise<void> {
+    // nothing to do as secrets are just a ref to an external system
     return Promise.resolve();
   }
 
-  handlePut(): Promise<ResourceStatus> {
+  protected async ensureResource(r: Resource): Promise<ResourceStatus> {
+    // check if resource identifier does exist in an external repository
+    const exists = await this.secretExists(r);
+    if (!exists) {
+      this.logger.info(`no secret exists for resource ${stringifyResource(r)}`);
+      return {
+        state: ResourceState.ERROR,
+        updatedAt: new Date(),
+      };
+    }
+
+    // calculate revision
+    const repo = this.getSecretRepository(r);
+    const identifier = parseResourceSpec<Secret>(r).identifier;
+    const currentRev = await repo.getSecretRevision(identifier);
+
     return Promise.resolve({
       state: ResourceState.READY,
+      updatedAt: new Date(),
+      revision: currentRev,
     });
   }
 
-  async beforeStore(r: Resource): Promise<Resource> {
-    this.logger.debug(`beforeStore called for secret ${stringifyResource(r)}`);
-
-    // store secret data and delete from the resource object
-    const secretData = parseResourceSpec<Secret>(r).data;
+  private secretExists(r: Resource): Promise<boolean> {
     const repo = this.getSecretRepository(r);
-
-    await repo.storeSecretData(
-      r.metadata.namespace,
-      r.metadata.name,
-      secretData
-    );
-
-    return Promise.resolve({
-      ...r,
-      spec: {
-        ...r.spec,
-        data: "",
-      },
-    });
-  }
-
-  async beforeReturn(r: Resource): Promise<Resource> {
-    this.logger.debug(`beforeReturn called for secret ${stringifyResource(r)}`);
-    // repopulate the secret data into the resource
-    const repo = this.getSecretRepository(r);
-    const data = await repo.getSecretData(
-      r.metadata.namespace,
-      r.metadata.name
-    );
-
-    return Promise.resolve({
-      ...r,
-      spec: {
-        ...r.spec,
-        data,
-      },
-    });
-  }
-
-  async beforeDelete(r: Resource): Promise<Resource> {
-    this.logger.debug(`beforeDelete called for secret ${stringifyResource(r)}`);
-    const repo = this.getSecretRepository(r);
-    await repo.deleteSecretData(r.metadata.namespace, r.metadata.name);
-    return r;
+    const identifier = parseResourceSpec<Secret>(r).identifier;
+    return repo.hasIdentifier(identifier);
   }
 
   private getSecretRepository(r: Resource): SecretRepository {
@@ -106,7 +113,7 @@ export enum SecretStorage {
 
 const secretSpecSchema = z.strictObject({
   storage: z.enum(SecretStorage).optional(),
-  data: z.string(),
+  identifier: z.string(),
 });
 
 export type Secret = z.infer<typeof secretSpecSchema>;

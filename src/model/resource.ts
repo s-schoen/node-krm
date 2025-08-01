@@ -20,6 +20,8 @@ export enum ResourceState {
 
 export type ResourceStatus = {
   state: ResourceState;
+  updatedAt: Date;
+  deletedAt?: Date;
 } & ResourceData;
 
 export interface Resource {

@@ -1,0 +1,28 @@
+meta {
+  name: Put
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{basePath}}/api/core/v1/namespace/global/:name
+  body: json
+  auth: inherit
+}
+
+params:path {
+  name: test
+}
+
+body:json {
+  {
+    "apiVersion": "core/v1",
+    "kind": "namespace",
+    "metadata": {
+      "name": "test",
+      "namespace": "global"
+    },
+    "spec": {
+    }
+  }
+}

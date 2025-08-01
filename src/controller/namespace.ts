@@ -5,22 +5,22 @@ import type { ResourceDefinition } from "../model/resource-definition.js";
 import z from "zod/v4";
 
 export class NamespaceController extends InternalController {
-  logger: Logger;
-
   constructor(logger: Logger) {
-    super("namespace");
-    this.logger = logger;
+    super("namespace", logger);
   }
 
-  handleDelete(): Promise<void> {
-    // TODO: trigger delete of resources inside namespace
-    return Promise.resolve();
-  }
-
-  handlePut(): Promise<ResourceStatus> {
+  protected ensureResource(): Promise<ResourceStatus> {
     return Promise.resolve({
       state: ResourceState.READY,
+      updatedAt: new Date(),
     });
+  }
+  protected checkResourceState(): Promise<ResourceState> {
+    return Promise.resolve(ResourceState.READY);
+  }
+  protected deleteResource(): Promise<void> {
+    // TODO: trigger delete of resources inside namespace
+    return Promise.resolve();
   }
 }
 
